@@ -1,16 +1,29 @@
 ---
-title: "Setting Up a TURN Server with Coturn"
+title: "Coturn Setup"
 author: "Mahesh Kumar"
 date: "2026-01-05"
-tags: ["turn-server", "webrtc", "coturn", "stun", "nat-traversal"]
+tags: ["WebRTC", "Coturn", "Networking"]
 excerpt: "Complete guide to setting up a TURN server using Coturn for WebRTC applications"
+externalLinks:
+  - label: "Coturn GitHub"
+    url: "https://github.com/coturn/coturn"
+    icon: "github"
+  - label: "Trickle ICE Test"
+    url: "https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/"
+    icon: "tool"
 ---
 
+## Introduction
+
 TURN (Traversal Using Relays around NAT) servers are essential for WebRTC applications to work reliably across different network configurations. This guide will walk you through installing and configuring a TURN server using Coturn.
+
+---
 
 ## What is TURN?
 
 TURN is a protocol that allows peers behind NATs or firewalls to communicate by relaying media through a server. It's often used alongside STUN servers for WebRTC applications.
+
+---
 
 ## Prerequisites
 
@@ -18,6 +31,8 @@ TURN is a protocol that allows peers behind NATs or firewalls to communicate by 
 - Root or sudo access
 - Domain name with SSL certificate (Can get one using Let's Encrypt)
 - Public IP address
+
+---
 
 ## Step 1: Install Coturn
 
@@ -28,6 +43,8 @@ sudo apt update
 sudo apt upgrade -y
 sudo apt install coturn -y
 ```
+
+---
 
 ## Step 2: Configure SSL Certificate
 
@@ -49,6 +66,8 @@ sudo chown turnserver:turnserver /etc/letsencrypt/live/your-domain.com/
 sudo chown turnserver:turnserver /etc/letsencrypt/live/your-domain.com/*
 sudo chmod 644 /etc/letsencrypt/live/your-domain.com/*.pem
 ```
+
+---
 
 ## Step 3: Configure Coturn
 
@@ -110,13 +129,17 @@ user-quota=0
 total-quota=0
 ```
 
-### Key Configuration Options Explained:
+### Key Configuration Options Explained
 
-- **realm**: Your domain name
-- **relay-ip**: Your server's private IP address
-- **external-ip**: Public IP followed by private IP (separated by slash)
-- **user**: Username and password for TURN authentication
-- **cert/pkey**: Paths to your SSL certificates
+| Option | Description |
+|--------|-------------|
+| `realm` | Your domain name |
+| `relay-ip` | Your server's private IP address |
+| `external-ip` | Public IP followed by private IP (separated by slash) |
+| `user` | Username and password for TURN authentication |
+| `cert/pkey` | Paths to your SSL certificates |
+
+---
 
 ## Step 4: Set Up Logging Directory
 
@@ -126,6 +149,8 @@ Create the log directory and set permissions:
 sudo mkdir -p /var/log/turnserver
 sudo chown turnserver:turnserver /var/log/turnserver
 ```
+
+---
 
 ## Step 5: Configure Firewall
 
@@ -139,6 +164,8 @@ sudo ufw allow 5349/udp
 sudo ufw allow 49152:65535/udp
 ```
 
+---
+
 ## Step 6: Start and Enable Coturn Service
 
 ```bash
@@ -146,6 +173,8 @@ sudo systemctl enable coturn
 sudo systemctl start coturn
 sudo systemctl status coturn
 ```
+
+---
 
 ## Step 7: Test Your TURN Server
 
@@ -158,19 +187,25 @@ sudo apt install turnutils -y
 turnutils_uclient -t -u turnuser -w securepassword123 your-domain.com
 ```
 
+---
+
 ## Troubleshooting
 
-### Common Issues:
+### Common Issues
 
-1. **Port binding errors**: Check if ports are already in use
-2. **Certificate errors**: Ensure certificate paths are correct
-3. **Connection failures**: Verify firewall rules and IP configurations
+| Problem | Solution |
+|---------|----------|
+| Port binding errors | Check if ports are already in use |
+| Certificate errors | Ensure certificate paths are correct |
+| Connection failures | Verify firewall rules and IP configurations |
 
-### Check logs:
+### Check logs
 
 ```bash
 sudo tail -f /var/log/turnserver/turn.log
 ```
+
+---
 
 ## Security Considerations
 
@@ -178,6 +213,8 @@ sudo tail -f /var/log/turnserver/turn.log
 - Keep SSL certificates up to date
 - Monitor server logs for suspicious activity
 - Consider using a dedicated user for TURN operations
+
+---
 
 ## Usage in WebRTC Applications
 
@@ -198,8 +235,10 @@ const iceServers = [
 const peerConnection = new RTCPeerConnection({ iceServers });
 ```
 
+---
+
 ## Conclusion
 
 Setting up a TURN server ensures your WebRTC applications work reliably across all network configurations. Coturn is a robust, open-source solution that handles the complexities of NAT traversal for you.
 
-Remember to replace all placeholder values with your actual domain, IPs, and secure passwords before deploying to production!
+> **Important:** Remember to replace all placeholder values with your actual domain, IPs, and secure passwords before deploying to production!

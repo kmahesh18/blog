@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { Analytics } from "@/components/Analytics";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://maheshblogs.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blogs.maheshdev.tech";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://maheshblogs.vercel.app",
+    url: siteUrl,
     siteName: "Mahesh's Blog",
     title: "Mahesh's Blog",
     description:
@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     description:
       "Technical articles, tutorials, and thoughts on web development, DevOps, and software engineering.",
     images: ["https://lh3.googleusercontent.com/a/ACg8ocKSLyQh8sqWmrbeN6nUAhgSywnIz7l31JqD6FJumBjqnd88RLrT=s576-c-no"],
-    creator: "@mahesh",
+    creator: "@xnor404",
   },
   alternates: {
     canonical: siteUrl,
@@ -80,19 +80,19 @@ export default function RootLayout({
           crossOrigin=""
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100..900&family=Roboto+Slab:wght@100..900&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body>
+      <body className="min-h-screen flex flex-col">
+        <Analytics  site="blogs.maheshdev.tech" />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
           enableSystem
           disableTransitionOnChange
         >
-          <ThemeToggle />
-          {children}
+          <main className="flex-1">{children}</main>
         </ThemeProvider>
       </body>
     </html>

@@ -2,74 +2,90 @@
 
 @layer base {
   :root {
+    /* Chrome-like clean white theme */
     --background: 255 255 255;
-    --foreground: 0 0 0;
+    --foreground: 32 33 36;
     --card: 255 255 255;
-    --card-foreground: 0 0 0;
+    --card-foreground: 32 33 36;
     --popover: 255 255 255;
-    --popover-foreground: 0 0 0;
-    --primary: 0 0 0;
+    --popover-foreground: 32 33 36;
+    --primary: 32 33 36;
     --primary-foreground: 255 255 255;
-    --secondary: 255 255 255;
-    --secondary-foreground: 0 0 0;
-    --muted: 255 255 255;
-    --muted-foreground: 115 115 115;
-    --accent: 255 255 255;
-    --accent-foreground: 0 0 0;
-    --destructive: 240 62 62;
+    --secondary: 248 249 250;
+    --secondary-foreground: 32 33 36;
+    --muted: 241 243 244;
+    --muted-foreground: 95 99 104;
+    --accent: 232 234 237;
+    --accent-foreground: 32 33 36;
+    --destructive: 217 48 37;
     --destructive-foreground: 255 255 255;
-    --border: 238 238 238;
-    --input: 230 230 230;
-    --ring: 166 166 166;
+    --border: 218 220 224;
+    --input: 241 243 244;
+    --ring: 26 115 232;
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 0 0 0;
-    --foreground: 255 255 255;
-    --card: 0 0 0;
-    --card-foreground: 255 255 255;
-    --popover: 0 0 0;
-    --popover-foreground: 255 255 255;
-    --primary: 255 255 255;
-    --primary-foreground: 0 0 0;
-    --secondary: 11 11 11;
-    --secondary-foreground: 255 255 255;
-    --muted: 11 11 11;
-    --muted-foreground: 41 41 41;
-    --accent: 44 44 44;
-    --accent-foreground: 250 250 250;
-    --destructive: 240 62 62;
-    --destructive-foreground: 250 250 250;
-    --border: 189 189 189;
-    --input: 242 242 242;
-    --ring: 166 166 166;
+    /* Chrome-like true dark theme */
+    --background: 18 18 18;
+    --foreground: 232 234 237;
+    --card: 30 30 30;
+    --card-foreground: 232 234 237;
+    --popover: 30 30 30;
+    --popover-foreground: 232 234 237;
+    --primary: 232 234 237;
+    --primary-foreground: 18 18 18;
+    --secondary: 40 40 40;
+    --secondary-foreground: 232 234 237;
+    --muted: 48 48 48;
+    --muted-foreground: 154 160 166;
+    --accent: 56 56 56;
+    --accent-foreground: 232 234 237;
+    --destructive: 242 139 130;
+    --destructive-foreground: 18 18 18;
+    --border: 60 64 67;
+    --input: 48 48 48;
+    --ring: 138 180 248;
   }
 }
 
 * {
-  border-color: var(--border);
+  border-color: rgb(var(--border));
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: rgb(var(--background));
   color: rgb(var(--foreground));
-  font-family: "Roboto Slab", serif;
+  font-family: "Merriweather", "Georgia", "Cambria", "Times New Roman", serif;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
 h1, h2, h3, h4, h5, h6 {
-  font-family: "Montserrat", sans-serif;
+  font-family: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+/* UI elements use Inter */
+button, input, textarea, select, kbd, nav, footer {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 /* Text selection styling - only on actual content */
 ::selection {
-  background-color: rgba(0, 0, 0, 1);
-  color: white;
+  background-color: rgb(var(--primary) / 0.2);
+  color: rgb(var(--foreground));
 }
 
 .dark ::selection {
-  background-color: rgba(255, 255, 255, 1);
-  color: black;
+  background-color: rgb(var(--primary) / 0.3);
+  color: rgb(var(--foreground));
 }
 
 /* Prevent line numbers from being selectable in code blocks */
@@ -80,30 +96,72 @@ h1, h2, h3, h4, h5, h6 {
 
 .markdown-content {
   max-width: none;
+  overflow-x: hidden;
+}
+
+/* Code block container - horizontal scroll */
+.markdown-content .group {
+  max-width: 100%;
+}
+
+.markdown-content pre {
+  margin-bottom: 0;
+  overflow-x: auto;
+  background: transparent;
+  padding: 0;
+  border: none;
+  max-width: 100%;
+}
+
+.markdown-content pre code {
+  background-color: transparent;
+  color: var(--foreground);
+  padding: 0;
+  white-space: pre;
+  word-wrap: normal;
+  overflow-wrap: normal;
 }
 
 .markdown-content h1 {
-  font-size: 2.25rem;
+  font-size: 1.875rem;
   font-weight: 700;
   margin-bottom: 1rem;
   margin-top: 2rem;
   color: var(--foreground);
 }
 
+@media (min-width: 640px) {
+  .markdown-content h1 {
+    font-size: 2.25rem;
+  }
+}
+
 .markdown-content h2 {
-  font-size: 1.875rem;
+  font-size: 1.5rem;
   font-weight: 700;
   margin-bottom: 0.75rem;
   margin-top: 1.5rem;
   color: var(--foreground);
 }
 
+@media (min-width: 640px) {
+  .markdown-content h2 {
+    font-size: 1.875rem;
+  }
+}
+
 .markdown-content h3 {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   font-weight: 700;
   margin-bottom: 0.5rem;
   margin-top: 1rem;
   color: var(--foreground);
+}
+
+@media (min-width: 640px) {
+  .markdown-content h3 {
+    font-size: 1.5rem;
+  }
 }
 
 .markdown-content p {
@@ -132,18 +190,20 @@ h1, h2, h3, h4, h5, h6 {
   font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
 }
 
-.markdown-content pre {
-  margin-bottom: 0;
-  overflow: visible;
-  background: transparent;
-  padding: 0;
-  border: none;
+/* Inline code only */
+.markdown-content p code,
+.markdown-content li code {
+  background-color: var(--muted);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
 }
 
+/* Code in pre blocks */
 .markdown-content pre code {
   background-color: transparent;
-  color: var(--foreground);
+  color: inherit;
   padding: 0;
+  white-space: pre;
 }
 
 .markdown-content blockquote {
@@ -170,4 +230,376 @@ h1, h2, h3, h4, h5, h6 {
 
 .markdown-content em {
   font-style: italic;
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Line clamp utilities */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Glass effect - thick transparency */
+.glass-effect {
+  background: rgba(var(--foreground), 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--foreground), 0.1);
+}
+
+.dark .glass-effect {
+  background: rgba(var(--foreground), 0.08);
+  border: 1px solid rgba(var(--foreground), 0.12);
+}
+
+/* Smooth animations */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-pulse {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Focus visible styles */
+:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Improved link styles for markdown */
+.markdown-content a {
+  color: rgb(var(--foreground));
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 0.2s ease;
+}
+
+/* Responsive typography improvements */
+@media (min-width: 1024px) {
+  .markdown-content {
+    font-size: 1.125rem;
+    line-height: 1.8;
+  }
+  
+  .markdown-content h1 {
+    font-size: 2.5rem;
+  }
+  
+  .markdown-content h2 {
+    font-size: 2rem;
+  }
+  
+  .markdown-content h3 {
+    font-size: 1.625rem;
+  }
+}
+
+/* Professional Animations */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s ease-out forwards;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.6s ease-out forwards;
+}
+
+.animate-fade-in-down {
+  animation: fade-in-down 0.4s ease-out forwards;
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.5s ease-out forwards;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.3s ease-out forwards;
+}
+
+.animation-delay-100 {
+  animation-delay: 100ms;
+}
+
+.animation-delay-200 {
+  animation-delay: 200ms;
+}
+
+.animation-delay-300 {
+  animation-delay: 300ms;
+}
+
+/* Skeleton loading animation */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--muted)) 25%,
+    rgb(var(--accent)) 50%,
+    rgb(var(--muted)) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* Smooth transitions for interactive elements */
+a, button {
+  transition: all 0.2s ease;
+}
+
+/* Focus styles for accessibility */
+:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgb(var(--muted));
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted-foreground) / 0.3);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--muted-foreground) / 0.5);
+}
+
+/* Thin scrollbar for TOC */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--muted-foreground) / 0.3) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted-foreground) / 0.2);
+  border-radius: 2px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--muted-foreground) / 0.4);
+}
+
+/* Prose/content improvements */
+.prose {
+  --tw-prose-body: rgb(var(--foreground));
+  --tw-prose-headings: rgb(var(--foreground));
+  --tw-prose-links: rgb(var(--foreground));
+  --tw-prose-bold: rgb(var(--foreground));
+  --tw-prose-code: rgb(var(--foreground));
+}
+
+/* Image hover effect */
+.markdown-content img {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-content img:hover {
+  transform: scale(1.01);
+  box-shadow: 0 10px 40px -10px rgb(var(--foreground) / 0.1);
+}
+
+/* Prevent content overflow */
+.markdown-content {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: break-word;
+}
+
+.markdown-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Responsive code blocks */
+.markdown-content code {
+  background-color: var(--muted);
+  color: var(--foreground);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+  word-break: break-all;
+}
+
+/* Table styles */
+.markdown-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.9rem;
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border: 1px solid rgb(var(--border));
+}
+
+.markdown-content th {
+  background: rgb(var(--muted));
+  font-weight: 600;
+}
+
+.markdown-content tr:nth-child(even) {
+  background: rgb(var(--muted) / 0.3);
+}
+
+/* Horizontal rule */
+.markdown-content hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--border)),
+    transparent
+  );
+  margin: 2rem 0;
+}
+
+/* Footnotes */
+.markdown-content sup {
+  font-size: 0.75em;
+  vertical-align: super;
+}
+
+/* Print styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  body {
+    background: white;
+    color: black;
+  }
+  
+  .markdown-content a {
+    text-decoration: underline;
+  }
+  
+  .markdown-content a::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    color: #666;
+  }
+}
+
+/* Gradient text for name - theme matching colors */
+.gradient-text {
+  background: linear-gradient(90deg, #2c3036 0%, #6b7280 50%, #374151 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-shine 3s ease-in-out infinite;
+}
+
+.dark .gradient-text {
+  background: linear-gradient(90deg, #d1d5db 0%, #9ca3af 50%, #d1d5db 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-shine 3s ease-in-out infinite;
+}
+
+@keyframes gradient-shine {
+  0% { background-position: 0% center; }
+  50% { background-position: 100% center; }
+  100% { background-position: 0% center; }
 }

@@ -76,33 +76,34 @@ export function CodeBlock({ language, children }: CodeBlockProps) {
           <Copy className="w-4 h-4" />
         )}
       </button>
-      <SyntaxHighlighter
-        style={selectedTheme}
-        language={language}
-        PreTag="div"
-        showLineNumbers={false}
-        wrapLongLines
-        lineNumberStyle={{ userSelect: "none" }}
-        customStyle={{
-          margin: 0,
-          borderRadius: "0.5rem",
-          padding: "1rem",
-          paddingTop: "1rem",
-          paddingRight: "1rem",
-          paddingBottom: "1rem",
-          paddingLeft: "0.5rem",
-          fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
-          ...(currentTheme === "light" && { backgroundColor: "#f6f8fa" }),
-        }}
-        codeTagProps={{
-          style: {
-            lineHeight: "1.5",
+      <div className="overflow-x-auto">
+        <SyntaxHighlighter
+          style={selectedTheme}
+          language={language}
+          PreTag="div"
+          showLineNumbers={false}
+          wrapLongLines={false}
+          lineNumberStyle={{ userSelect: "none" }}
+          customStyle={{
+            margin: 0,
+            borderRadius: "0.5rem",
+            padding: "1rem",
             fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
-          },
-        }}
-      >
-        {children}
-      </SyntaxHighlighter>
+            fontSize: "0.875rem",
+            overflowX: "auto",
+            ...(currentTheme === "light" && { backgroundColor: "#f6f8fa" }),
+          }}
+          codeTagProps={{
+            style: {
+              lineHeight: "1.6",
+              fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
+              whiteSpace: "pre",
+            },
+          }}
+        >
+          {children}
+        </SyntaxHighlighter>
+      </div>
     </div>
   );
 }
