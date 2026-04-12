@@ -1,0 +1,71 @@
+name: Daily blog post
+
+on:
+  # Temporary test cadence: every 5 minutes (GitHub minimum)
+  schedule:
+    - cron: '*/5 * * * *'
+
+  # Allow manual trigger with optional dry-run flag
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (skip git publish)'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write # needed to push the new markdown file
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0 # needed for git push to work correctly
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure git identity
+        run: |
+          git config user.name  "blog-bot"
+          git config user.email "blog-bot@users.noreply.github.com"
+
+      - name: Run pipeline
+        env:
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL || 'gpt-4.1-mini' }}
+          GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT || 'https://models.inference.ai.azure.com/chat/completions' }}
+          DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
+          PIPELINE_IMAGE_SOURCE: ${{ vars.PIPELINE_IMAGE_SOURCE || 'picsum' }}
+          PIPELINE_IMAGE_FALLBACK_URL: ${{ vars.PIPELINE_IMAGE_FALLBACK_URL || '' }}
+        run: |
+          if [ -z "$GITHUB_MODELS_TOKEN" ]; then
+            echo "Missing GITHUB_MODELS_TOKEN secret"
+            exit 1
+          fi
+
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npx tsx scripts/pipeline/run.ts --dry-run
+          else
+            npx tsx scripts/pipeline/run.ts
+          fi
+
+      - name: Upload post artifact (for review)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-post-${{ github.run_id }}
+          path: content/
+          retention-days: 7
