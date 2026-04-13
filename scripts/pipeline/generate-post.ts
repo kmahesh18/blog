@@ -273,42 +273,64 @@ function extractCompletionText(data: ChatCompletionResponse): string {
 }
 
 async function callGitHubModel(system: string, user: string): Promise<string> {
-  const token = process.env.GITHUB_MODELS_TOKEN || process.env.GITHUB_TOKEN;
-  if (!token) {
+  const tokenCandidates = [
+    process.env.GITHUB_MODELS_TOKEN?.trim(),
+    process.env.GITHUB_TOKEN?.trim(),
+  ]
+    .filter((value): value is string => Boolean(value))
+    .filter((value, index, array) => array.indexOf(value) === index);
+
+  if (tokenCandidates.length === 0) {
     throw new Error('GITHUB_MODELS_TOKEN is not set');
   }
 
-  const response = await fetch(MODELS_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      'api-key': token,
-    },
-    body: JSON.stringify({
-      model: DEFAULT_MODEL,
-      temperature: 0.45,
-      max_tokens: 3000,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-    }),
-  });
+  let lastError = 'Unknown GitHub Models error';
 
-  const raw = await response.text();
-  if (!response.ok) {
-    throw new Error(`GitHub Models API ${response.status}: ${raw.slice(0, 500)}`);
+  for (let i = 0; i < tokenCandidates.length; i++) {
+    const token = tokenCandidates[i];
+    const response = await fetch(MODELS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'api-key': token,
+      },
+      body: JSON.stringify({
+        model: DEFAULT_MODEL,
+        temperature: 0.45,
+        max_tokens: 3000,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+
+    const raw = await response.text();
+    if (response.ok) {
+      let data: ChatCompletionResponse;
+      try {
+        data = JSON.parse(raw) as ChatCompletionResponse;
+      } catch (error) {
+        throw new Error(`Could not parse model response JSON: ${(error as Error).message}`);
+      }
+
+      return extractCompletionText(data);
+    }
+
+    lastError = `GitHub Models API ${response.status}: ${raw.slice(0, 500)}`;
+    const canRetry = i < tokenCandidates.length - 1;
+    const authError = response.status === 401 || response.status === 403;
+
+    if (canRetry && authError) {
+      console.warn(`[generate] model token attempt ${i + 1} unauthorized (${response.status}), trying fallback token`);
+      continue;
+    }
+
+    break;
   }
 
-  let data: ChatCompletionResponse;
-  try {
-    data = JSON.parse(raw) as ChatCompletionResponse;
-  } catch (error) {
-    throw new Error(`Could not parse model response JSON: ${(error as Error).message}`);
-  }
-
-  return extractCompletionText(data);
+  throw new Error(lastError);
 }
 
 function parseModelOutput(rawResponse: string): ModelOutput {

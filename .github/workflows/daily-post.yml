@@ -1,9 +1,9 @@
 name: Daily blog post
 
 on:
-  # Temporary test cadence: every 5 minutes (GitHub minimum)
+  # Daily publish cadence (UTC)
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '15 4 * * *'
 
   # Allow manual trigger with optional dry-run flag
   workflow_dispatch:
@@ -14,18 +14,23 @@ on:
         default: 'false'
         type: boolean
 
+concurrency:
+  group: daily-blog-post-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   publish:
     runs-on: ubuntu-latest
 
     permissions:
       contents: write # needed to push the new markdown file
+      models: read   # needed for GitHub Models API when using github.token
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ github.token }}
           fetch-depth: 0 # needed for git push to work correctly
 
       - name: Set up Node.js
@@ -45,14 +50,15 @@ jobs:
       - name: Run pipeline
         env:
           GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL || 'gpt-4.1-mini' }}
           GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT || 'https://models.inference.ai.azure.com/chat/completions' }}
           DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
           PIPELINE_IMAGE_SOURCE: ${{ vars.PIPELINE_IMAGE_SOURCE || 'picsum' }}
           PIPELINE_IMAGE_FALLBACK_URL: ${{ vars.PIPELINE_IMAGE_FALLBACK_URL || '' }}
         run: |
-          if [ -z "$GITHUB_MODELS_TOKEN" ]; then
-            echo "Missing GITHUB_MODELS_TOKEN secret"
+          if [ -z "$GITHUB_MODELS_TOKEN" ] && [ -z "$GITHUB_TOKEN" ]; then
+            echo "No model token available. Set GITHUB_MODELS_TOKEN secret or grant models:read to github.token."
             exit 1
           fi
 
