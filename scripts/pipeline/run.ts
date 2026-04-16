@@ -4,6 +4,7 @@
  * Usage:
  *   npx tsx scripts/pipeline/run.ts
  *   npx tsx scripts/pipeline/run.ts --dry-run  (skips publish)
+ *   npx tsx scripts/pipeline/run.ts --collect-only  (collect + rank only)
  *
  * Exit codes:
  *   0  success
@@ -17,12 +18,14 @@ import { publishPost } from './publish-post.js';
 import type { PipelineResult } from './types.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
+const COLLECT_ONLY = process.argv.includes('--collect-only');
 
 async function run(): Promise<PipelineResult> {
   const startMs = Date.now();
   console.log(`\n${'─'.repeat(60)}`);
   console.log('Blog pipeline started', new Date().toISOString());
   if (DRY_RUN) console.log('[run] DRY RUN — will not commit or push');
+  if (COLLECT_ONLY) console.log('[run] COLLECT ONLY — will not generate or publish');
   console.log(`${'─'.repeat(60)}\n`);
 
   // ── Step 1: Collect ────────────────────────────────────────────────────────
@@ -41,8 +44,27 @@ async function run(): Promise<PipelineResult> {
   const ranked = rankTopics(signals);
   const best = ranked[0];
 
+  if (ranked.length > 0) {
+    console.log('[run] shortlist:');
+    for (const [index, topic] of ranked.slice(0, 3).entries()) {
+      console.log(
+        `[run]   #${index + 1} score=${topic.compositeScore.toFixed(3)} ` +
+        `source=${topic.signal.source} title="${topic.signal.title.slice(0, 90)}"`
+      );
+    }
+  }
+
   if (!best) {
-    return fail('No topics passed the score threshold (0.25). All signals may be too old or already covered.', startMs);
+    return fail('No topics passed ranking filters. Signals may be off-focus, too old, or too similar to existing posts.', startMs);
+  }
+
+  if (COLLECT_ONLY) {
+    const durationMs = Date.now() - startMs;
+    console.log(`\n${'─'.repeat(60)}`);
+    console.log(`[run] collect-only complete in ${(durationMs / 1000).toFixed(1)}s`);
+    console.log(`[run] best topic candidate: "${best.signal.title}"`);
+    console.log(`${'─'.repeat(60)}\n`);
+    return { success: true, topic: best, durationMs };
   }
 
   // ── Step 3: Generate ───────────────────────────────────────────────────────

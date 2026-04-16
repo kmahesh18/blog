@@ -9,13 +9,19 @@ import type { TrendSignal } from './types.js';
 const HN_API = 'https://hn.algolia.com/api/v1/search';
 const DEVTO_API = 'https://dev.to/api/articles';
 const ARXIV_API = 'https://export.arxiv.org/api/query';
+const DEFAULT_TREND_WINDOW_HOURS = 72;
 
 // Topics we care about — tuned to Mahesh's blog focus
 const TOPIC_KEYWORDS = [
-  'javascript', 'typescript', 'react', 'next.js', 'node',
-  'ai', 'llm', 'machine learning', 'ml', 'rag',
-  'backend', 'api', 'performance', 'webdev', 'algorithm',
-  'open source', 'rust', 'golang', 'database',
+  'ai', 'llm', 'agent', 'agents', 'claude', 'openai', 'anthropic',
+  'machine learning', 'deep learning', 'ml', 'rag', 'mcp',
+  'evaluation', 'benchmark', 'inference', 'fine tuning', 'prompt engineering',
+  'algorithm', 'dsa', 'leetcode', 'codeforces', 'competitive programming',
+  'operating system', 'os', 'kernel', 'network', 'database', 'distributed system',
+  'backend', 'api', 'microservice', 'system design',
+  'typescript', 'javascript', 'node', 'react', 'next.js', 'webdev',
+  'security', 'vulnerability', 'cve', 'supply chain', 'malware', 'exploit',
+  'npm', 'axios', 'open source', 'rust', 'golang', 'programming  languauge', 'optimization', 'token optimization', 'scaling', 'parallel', 'distributed training', 'self-supervised learning', 'unsupervised learning', 'reinforcement learning', 'computer vision', 'cv', 'natural language processing', 'nlp', 'transformer', 'spike', 'retrieval', 'vector database', 'knowledge graph', 'sql', 'nosql', 'graph database', 'redis', 'postgresql', 'mongodb', 'docker', 'kubernetes', 'cloud', 'aws', 'azure', 'gcp', 'devops', 'ci/cd', 'site reliability engineering', 'sre', 'system administration', 'linux', 'ubuntu', 'debian', 'programming', 'software engineering', 'software development', 'computer science', 'technology', 'tech', 'research', 
 ];
 
 // --- HN Algolia ---
@@ -28,8 +34,21 @@ interface HNHit {
   created_at: string;
 }
 
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? '', 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return fallback;
+  }
+  return parsed;
+}
+
+const TREND_WINDOW_HOURS = parsePositiveInt(
+  process.env.PIPELINE_TREND_WINDOW_HOURS,
+  DEFAULT_TREND_WINDOW_HOURS,
+);
+
 async function fetchHackerNews(): Promise<TrendSignal[]> {
-  const since = Math.floor((Date.now() - 48 * 3600 * 1000) / 1000); // last 48h
+  const since = Math.floor((Date.now() - TREND_WINDOW_HOURS * 3600 * 1000) / 1000);
   const url =
     `${HN_API}?tags=story,front_page` +
     `&hitsPerPage=40` +
@@ -78,6 +97,10 @@ async function fetchDevTo(): Promise<TrendSignal[]> {
   const articles = (await res.json()) as DevToArticle[];
 
   return articles.map(a => ({
+    tags: [...new Set([
+      ...a.tag_list.map(normalizeTag),
+      ...inferTags(a.title, a.description),
+    ])].slice(0, 8),
     id: `devto-${a.id}`,
     title: a.title,
     url: a.url,
@@ -85,7 +108,6 @@ async function fetchDevTo(): Promise<TrendSignal[]> {
     // weight reactions more than comments
     score: a.positive_reactions_count + a.comments_count * 2,
     publishedAt: new Date(a.published_at),
-    tags: a.tag_list,
     summary: a.description,
   }));
 }
@@ -116,7 +138,12 @@ async function fetchArxiv(): Promise<TrendSignal[]> {
       source: 'arxiv' as const,
       score: 10, // no native score; treated as low-priority unless high affinity
       publishedAt: new Date(published),
-      tags: ['research', 'ai', 'ml'],
+      tags: [...new Set([
+        'research',
+        'ai',
+        'ml',
+        ...inferTags(title, summary),
+      ])].slice(0, 8),
       summary,
     };
   });
@@ -124,8 +151,12 @@ async function fetchArxiv(): Promise<TrendSignal[]> {
 
 // --- Helpers ---
 
-function inferTags(title: string): string[] {
-  const lower = title.toLowerCase();
+function normalizeTag(tag: string): string {
+  return tag.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+function inferTags(...chunks: Array<string | undefined>): string[] {
+  const lower = chunks.filter(Boolean).join(' ').toLowerCase();
   return TOPIC_KEYWORDS.filter(kw => lower.includes(kw));
 }
 

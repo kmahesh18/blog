@@ -53,6 +53,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL || 'gpt-4.1-mini' }}
           GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT || 'https://models.inference.ai.azure.com/chat/completions' }}
+          PIPELINE_PUBLISH_INTERVAL_DAYS: ${{ vars.PIPELINE_PUBLISH_INTERVAL_DAYS || '3' }}
+          PIPELINE_TREND_WINDOW_HOURS: ${{ vars.PIPELINE_TREND_WINDOW_HOURS || '72' }}
+          PIPELINE_TOPIC_PROFILE: ${{ vars.PIPELINE_TOPIC_PROFILE || 'relevance-first' }}
+          PIPELINE_MIN_TOPIC_SCORE: ${{ vars.PIPELINE_MIN_TOPIC_SCORE || '0.34' }}
+          PIPELINE_MIN_AFFINITY_SCORE: ${{ vars.PIPELINE_MIN_AFFINITY_SCORE || '0.42' }}
+          PIPELINE_ENABLE_INCIDENT_BOOST: ${{ vars.PIPELINE_ENABLE_INCIDENT_BOOST || 'true' }}
+          PIPELINE_POST_MIN_WORDS: ${{ vars.PIPELINE_POST_MIN_WORDS || '1600' }}
+          PIPELINE_POST_MAX_WORDS: ${{ vars.PIPELINE_POST_MAX_WORDS || '2000' }}
+          PIPELINE_VALIDATE_MIN_WORDS: ${{ vars.PIPELINE_VALIDATE_MIN_WORDS || '1200' }}
+          PIPELINE_VALIDATE_MAX_WORDS: ${{ vars.PIPELINE_VALIDATE_MAX_WORDS || '2700' }}
           DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
           PIPELINE_IMAGE_SOURCE: ${{ vars.PIPELINE_IMAGE_SOURCE || 'picsum' }}
           PIPELINE_IMAGE_FALLBACK_URL: ${{ vars.PIPELINE_IMAGE_FALLBACK_URL || '' }}
@@ -62,8 +72,23 @@ jobs:
             exit 1
           fi
 
+          if ! [[ "$PIPELINE_PUBLISH_INTERVAL_DAYS" =~ ^[0-9]+$ ]] || [ "$PIPELINE_PUBLISH_INTERVAL_DAYS" -lt 1 ]; then
+            echo "Invalid PIPELINE_PUBLISH_INTERVAL_DAYS: $PIPELINE_PUBLISH_INTERVAL_DAYS"
+            exit 1
+          fi
+
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             npx tsx scripts/pipeline/run.ts --dry-run
+          elif [ "$PIPELINE_PUBLISH_INTERVAL_DAYS" -gt 1 ]; then
+            day_number=$(( $(date -u +%s) / 86400 ))
+
+            if [ $(( day_number % PIPELINE_PUBLISH_INTERVAL_DAYS )) -ne 0 ]; then
+              echo "[workflow] Non-publish day for ${PIPELINE_PUBLISH_INTERVAL_DAYS}-day cadence; collecting and ranking only."
+              npx tsx scripts/pipeline/run.ts --collect-only
+            else
+              echo "[workflow] Publish day for ${PIPELINE_PUBLISH_INTERVAL_DAYS}-day cadence; publishing best topic from ${PIPELINE_TREND_WINDOW_HOURS}h window."
+              npx tsx scripts/pipeline/run.ts
+            fi
           else
             npx tsx scripts/pipeline/run.ts
           fi

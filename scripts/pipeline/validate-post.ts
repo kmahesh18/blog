@@ -7,10 +7,32 @@ import type { GeneratedPost, ValidationResult } from './types.js';
 
 // ── Thresholds ────────────────────────────────────────────────────────────────
 
+function parseIntegerEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+const PROFILE_MIN_WORDS = parseIntegerEnv('PIPELINE_POST_MIN_WORDS', 1600, 700, 5000);
+const PROFILE_MAX_WORDS = parseIntegerEnv('PIPELINE_POST_MAX_WORDS', 2000, 900, 6500);
+
 const TITLE = { min: 30, max: 80 };
 const EXCERPT = { min: 80, max: 200 };
 const TAGS = { min: 2, max: 6 };
-const WORDS = { min: 400, max: 1600 };
+const WORDS = {
+  min: parseIntegerEnv('PIPELINE_VALIDATE_MIN_WORDS', Math.max(900, PROFILE_MIN_WORDS - 250), 500, 5000),
+  max: parseIntegerEnv('PIPELINE_VALIDATE_MAX_WORDS', PROFILE_MAX_WORDS + 700, 900, 8000),
+};
+
+const TECH_TAG_HINTS = [
+  'ai', 'ml', 'llm', 'rag', 'agent', 'claude', 'openai', 'anthropic',
+  'algorithm', 'dsa', 'leetcode', 'codeforces',
+  'os', 'kernel', 'network', 'database', 'system', 'backend', 'api',
+  'node', 'javascript', 'typescript', 'react', 'next',
+  'security', 'vulnerability', 'cve', 'supply-chain', 'npm', 'axios',
+];
 
 // Patterns that suggest the model repeated itself or hallucinated structure
 const SUSPICIOUS_PHRASES = [
@@ -81,6 +103,14 @@ export function validatePost(post: GeneratedPost): ValidationResult {
     if (/\s/.test(tag)) warnings.push(`Tag contains spaces: "${tag}"`);
   }
 
+  const techTagCount = (fm.tags ?? []).filter((tag) => {
+    const lower = tag.toLowerCase();
+    return TECH_TAG_HINTS.some((hint) => lower.includes(hint));
+  }).length;
+  if (techTagCount === 0) {
+    errors.push('Tags are not aligned with the configured CSE/tech focus profile');
+  }
+
   // 5. Date is today
   const today = new Date().toISOString().split('T')[0];
   if (fm.date !== today) {
@@ -93,8 +123,17 @@ export function validatePost(post: GeneratedPost): ValidationResult {
   if (words > WORDS.max) warnings.push(`Long post (${words} words)`);
 
   // 7. Code block presence — technical blog should almost always have one
-  if (!/```/.test(body)) {
-    warnings.push('No code blocks — consider adding a practical example');
+  const codeBlocks = Math.floor((body.match(/```/g) ?? []).length / 2);
+  if (codeBlocks === 0) {
+    warnings.push('No code blocks — consider adding practical examples');
+  }
+  if (codeBlocks < 2) {
+    warnings.push(`Low code example count (${codeBlocks}) — long-form posts should usually include at least 2`);
+  }
+
+  const headingCount = (body.match(/^##\s+/gm) ?? []).length;
+  if (headingCount < 4) {
+    warnings.push(`Low section count (${headingCount}) — long-form posts should include richer structure`);
   }
 
   // 8. External links
@@ -132,7 +171,7 @@ export function validatePost(post: GeneratedPost): ValidationResult {
 
   // 11. Repetition heuristic
   const repRatio = paragraphRepetitionRatio(body);
-  if (repRatio < 0.75) {
+  if (repRatio < 0.65) {
     warnings.push(`High paragraph repetition (${Math.round(repRatio * 100)}% unique)`);
   }
 

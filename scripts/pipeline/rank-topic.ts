@@ -1,13 +1,9 @@
 /**
  * rank-topic.ts
- * Scores each trend signal on four dimensions and picks the best topic
- * that hasn't already been covered by an existing post.
- *
- * Composite score = weighted sum of:
- *   - freshness    (0-1): how recent is the signal?
- *   - engagement   (0-1): normalised source-native score
- *   - affinity     (0-1): how well does it fit the blog's topics?
- *   - novelty      (0-1): lower score for topics close to existing posts
+ * Scores each trend signal and picks the best topic that is:
+ * - relevant to Mahesh's CSE/tech focus
+ * - currently popular enough
+ * - sufficiently novel versus existing posts
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,25 +12,159 @@ import type { TrendSignal, RankedTopic } from './types.js';
 
 const CONTENT_DIR = path.join(process.cwd(), 'content');
 
-// Boost multipliers for keywords we strongly care about
+function envNumber(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  return !['0', 'false', 'no', 'off'].includes(raw.trim().toLowerCase());
+}
+
 const AFFINITY_MAP: Record<string, number> = {
-  typescript: 1.6, nextjs: 1.6, 'next.js': 1.6,
-  llm: 1.7, rag: 1.7, 'machine learning': 1.5, ai: 1.5,
-  javascript: 1.4, react: 1.4,
-  algorithm: 1.3, dsa: 1.3, backend: 1.2,
-  performance: 1.2, 'open source': 1.1,
+  // AI models and agents
+  claude: 2.1,
+  anthropic: 1.95,
+  openai: 1.95,
+  'gpt-5': 2.0,
+  'gpt-4': 1.85,
+  llm: 2.0,
+  'large language model': 2.0,
+  agent: 1.9,
+  agents: 1.9,
+  'ai agent': 2.0,
+  mcp: 1.8,
+  'model context protocol': 1.9,
+
+  // ML engineering and research
+  'machine learning': 1.85,
+  'deep learning': 1.8,
+  ml: 1.8,
+  rag: 1.95,
+  inference: 1.75,
+  'fine tuning': 1.7,
+  evaluation: 1.7,
+  benchmark: 1.65,
+
+  // DSA / algorithms
+  dsa: 1.9,
+  algorithm: 1.85,
+  'dynamic programming': 1.75,
+  'competitive programming': 1.9,
+  codeforces: 1.8,
+  leetcode: 1.8,
+
+  // Core systems / CE
+  'operating system': 1.85,
+  kernel: 1.8,
+  'distributed system': 1.8,
+  'systems design': 1.75,
+  database: 1.7,
+  network: 1.7,
+  compiler: 1.6,
+
+  // Web / backend engineering
+  backend: 1.7,
+  api: 1.6,
+  microservice: 1.65,
+  node: 1.6,
+  typescript: 1.65,
+  javascript: 1.55,
+  react: 1.4,
+  'next.js': 1.4,
+
+  // Incident and ecosystem trend terms (still tech)
+  security: 1.7,
+  vulnerability: 1.9,
+  cve: 2.1,
+  exploit: 2.0,
+  malware: 1.95,
+  'supply chain': 2.05,
+  breach: 1.9,
+  outage: 1.7,
+  npm: 1.85,
+  axios: 1.8,
 };
 
-// Max engagement score per source (for normalisation)
+const INCIDENT_KEYWORDS = [
+  'cve',
+  'vulnerability',
+  'exploit',
+  'malware',
+  'supply chain',
+  'incident',
+  'outage',
+  'breach',
+  'npm',
+  'axios',
+  'package',
+  'dependency',
+  'leak',
+  'zero-day',
+];
+
+const TECH_HINT_KEYWORDS = [
+  'ai',
+  'ml',
+  'llm',
+  'agent',
+  'algorithm',
+  'dsa',
+  'system',
+  'backend',
+  'database',
+  'network',
+  'os',
+  'kernel',
+  'node',
+  'typescript',
+  'javascript',
+  'security',
+  'cloud',
+  'infrastructure',
+  'distributed',
+];
+
+const NON_TECH_KEYWORDS = [
+  'celebrity',
+  'movie',
+  'music',
+  'fashion',
+  'recipe',
+  'travel',
+  'wedding',
+  'astrology',
+  'football',
+  'soccer',
+  'cricket',
+  'basketball',
+  'politics',
+  'election',
+  'gossip',
+];
+
 const ENGAGEMENT_CAP: Record<TrendSignal['source'], number> = {
-  hackernews: 600,
-  devto: 250,
-  arxiv: 10,
+  hackernews: 650,
+  devto: 280,
+  arxiv: 30,
 };
 
-// Score weights — must sum to 1
-const WEIGHTS = { freshness: 0.25, engagement: 0.30, affinity: 0.35, novelty: 0.10 };
-const MIN_ACCEPTABLE_SCORE = 0.25;
+const SCORE_PROFILES = {
+  'relevance-first': { freshness: 0.18, engagement: 0.22, affinity: 0.50, novelty: 0.10 },
+  balanced: { freshness: 0.24, engagement: 0.27, affinity: 0.39, novelty: 0.10 },
+  'popularity-first': { freshness: 0.30, engagement: 0.35, affinity: 0.25, novelty: 0.10 },
+} as const;
+
+const PROFILE_KEY = (process.env.PIPELINE_TOPIC_PROFILE ?? 'relevance-first').trim().toLowerCase();
+const WEIGHTS = SCORE_PROFILES[PROFILE_KEY as keyof typeof SCORE_PROFILES] ?? SCORE_PROFILES['relevance-first'];
+const MIN_ACCEPTABLE_SCORE = envNumber('PIPELINE_MIN_TOPIC_SCORE', 0.34, 0.05, 0.95);
+const MIN_AFFINITY_SCORE = envNumber('PIPELINE_MIN_AFFINITY_SCORE', 0.42, 0.05, 0.95);
+const INCIDENT_BOOST_ENABLED = envBool('PIPELINE_ENABLE_INCIDENT_BOOST', true);
 
 interface ExistingPostFingerprint {
   slug: string;
@@ -43,15 +173,29 @@ interface ExistingPostFingerprint {
   tags: string[];
 }
 
-// ----- Scoring functions -----
+interface AffinityResult {
+  score: number;
+  matchedKeywords: string[];
+  incidentBoost: number;
+  excludedByDomain: boolean;
+}
+
+interface ScoredTopic extends RankedTopic {
+  freshness: number;
+  engagement: number;
+  affinity: number;
+  novelty: number;
+  incidentBoost: number;
+  matchedKeywords: string[];
+}
 
 function scoreFreshness(publishedAt: Date): number {
   const ageHours = (Date.now() - publishedAt.getTime()) / 3_600_000;
   if (ageHours < 6) return 1.0;
-  if (ageHours < 24) return 0.85;
-  if (ageHours < 48) return 0.65;
-  if (ageHours < 72) return 0.4;
-  return 0.2;
+  if (ageHours < 24) return 0.9;
+  if (ageHours < 48) return 0.75;
+  if (ageHours < 96) return 0.55;
+  return 0.3;
 }
 
 function scoreEngagement(signal: TrendSignal): number {
@@ -59,13 +203,59 @@ function scoreEngagement(signal: TrendSignal): number {
   return Math.min(signal.score / cap, 1.0);
 }
 
-function scoreAffinity(signal: TrendSignal): number {
-  const text = `${signal.title} ${signal.tags.join(' ')} ${signal.summary ?? ''}`.toLowerCase();
-  let best = 0.4; // base if no keywords match
-  for (const [kw, weight] of Object.entries(AFFINITY_MAP)) {
-    if (text.includes(kw)) best = Math.max(best, weight);
+function containsAny(text: string, keywords: string[]): boolean {
+  for (const keyword of keywords) {
+    if (text.includes(keyword)) return true;
   }
-  return Math.min(best, 2.0) / 2.0; // normalise to 0-1
+  return false;
+}
+
+function scoreAffinity(signal: TrendSignal): AffinityResult {
+  const text = `${signal.title} ${signal.tags.join(' ')} ${signal.summary ?? ''}`.toLowerCase();
+  const matched = new Set<string>();
+
+  let bestWeight = 0.18;
+  for (const [kw, weight] of Object.entries(AFFINITY_MAP)) {
+    if (text.includes(kw)) {
+      matched.add(kw);
+      bestWeight = Math.max(bestWeight, weight);
+    }
+  }
+
+  for (const hint of TECH_HINT_KEYWORDS) {
+    if (text.includes(hint)) {
+      matched.add(hint);
+    }
+  }
+
+  const hasTechSignal = matched.size > 0;
+  const hasNonTechSignal = containsAny(text, NON_TECH_KEYWORDS);
+
+  if (!hasTechSignal && hasNonTechSignal) {
+    return {
+      score: 0,
+      matchedKeywords: [],
+      incidentBoost: 0,
+      excludedByDomain: true,
+    };
+  }
+
+  const breadthBoost = Math.min(matched.size * 0.035, 0.18);
+  let score = Math.min(bestWeight / 2.1 + breadthBoost, 1);
+
+  if (signal.source === 'arxiv') {
+    score = Math.min(score + 0.06, 1);
+  }
+
+  const hasIncident = INCIDENT_BOOST_ENABLED && containsAny(text, INCIDENT_KEYWORDS) && hasTechSignal;
+  const incidentBoost = hasIncident ? 0.07 : 0;
+
+  return {
+    score,
+    matchedKeywords: [...matched].slice(0, 8),
+    incidentBoost,
+    excludedByDomain: false,
+  };
 }
 
 function slugify(value: string): string {
@@ -126,13 +316,11 @@ function scoreNovelty(signal: TrendSignal, existingPosts: ExistingPostFingerprin
   return 1;
 }
 
-// ----- Helpers -----
-
 function getExistingPosts(): ExistingPostFingerprint[] {
   if (!fs.existsSync(CONTENT_DIR)) return [];
 
   return fs.readdirSync(CONTENT_DIR)
-    .filter(f => f.endsWith('.md'))
+    .filter((fileName) => fileName.endsWith('.md'))
     .map((fileName) => {
       const fullPath = path.join(CONTENT_DIR, fileName);
       const markdown = fs.readFileSync(fullPath, 'utf8');
@@ -149,57 +337,117 @@ function getExistingPosts(): ExistingPostFingerprint[] {
 }
 
 function suggestAngle(signal: TrendSignal): string {
-  const t = signal.title;
-  if (signal.source === 'arxiv') return `Practical dev takeaways from: "${t}"`;
-  if (signal.tags.some(tag => ['llm', 'ai', 'rag'].includes(tag.toLowerCase()))) {
-    return `What this means for developers: ${t}`;
-  }
-  if (signal.tags.some(tag => ['algorithm', 'dsa'].includes(tag.toLowerCase()))) {
-    return `Deep-dive with worked examples: ${t}`;
-  }
-  return `Practical guide: ${t}`;
-}
+  const text = `${signal.title} ${signal.tags.join(' ')}`.toLowerCase();
 
-// ----- Main export -----
+  if (containsAny(text, ['incident', 'cve', 'vulnerability', 'npm', 'axios', 'outage'])) {
+    return `Incident deep-dive: what broke, impact radius, and practical mitigations for ${signal.title}`;
+  }
+
+  if (containsAny(text, ['claude', 'openai', 'llm', 'agent', 'mcp'])) {
+    return `Explain what changed, why it matters for developers, and how to apply it this week: ${signal.title}`;
+  }
+
+  if (containsAny(text, ['algorithm', 'dsa', 'codeforces', 'leetcode'])) {
+    return `Algorithm deep-dive with worked examples and implementation tradeoffs: ${signal.title}`;
+  }
+
+  if (containsAny(text, ['operating system', 'kernel', 'database', 'network', 'distributed'])) {
+    return `Systems-focused breakdown from fundamentals to production implications: ${signal.title}`;
+  }
+
+  if (signal.source === 'arxiv') {
+    return `Research-to-production breakdown: methods, limits, and practical implementation ideas from ${signal.title}`;
+  }
+
+  return `Practical engineering guide with tradeoffs and implementation detail: ${signal.title}`;
+}
 
 export function rankTopics(signals: TrendSignal[]): RankedTopic[] {
   const existingPosts = getExistingPosts();
-  console.log(`[rank] scoring ${signals.length} signals (${existingPosts.length} existing posts)`);
+  console.log(
+    `[rank] scoring ${signals.length} signals (${existingPosts.length} existing posts) profile=${PROFILE_KEY}`
+  );
 
-  const scored: RankedTopic[] = signals.map(signal => {
+  const scored: ScoredTopic[] = signals.map((signal) => {
     const freshness = scoreFreshness(signal.publishedAt);
     const engagement = scoreEngagement(signal);
-    const affinity = scoreAffinity(signal);
+    const affinityResult = scoreAffinity(signal);
     const novelty = scoreNovelty(signal, existingPosts);
 
+    const baseComposite =
+      freshness * WEIGHTS.freshness +
+      engagement * WEIGHTS.engagement +
+      affinityResult.score * WEIGHTS.affinity +
+      novelty * WEIGHTS.novelty;
+
     const compositeScore =
-      novelty === 0
+      novelty === 0 || affinityResult.excludedByDomain
         ? 0
-        : freshness * WEIGHTS.freshness +
-          engagement * WEIGHTS.engagement +
-          affinity * WEIGHTS.affinity +
-          novelty * WEIGHTS.novelty;
+        : Math.min(1, baseComposite + affinityResult.incidentBoost);
+
+    const searchTerms = [...new Set([
+      signal.title,
+      ...signal.tags.slice(0, 5),
+      ...affinityResult.matchedKeywords.slice(0, 4),
+    ])];
 
     return {
       signal,
       compositeScore,
       suggestedAngle: suggestAngle(signal),
-      searchTerms: [signal.title, ...signal.tags.filter(Boolean).slice(0, 4)],
+      searchTerms,
+      freshness,
+      engagement,
+      affinity: affinityResult.score,
+      novelty,
+      incidentBoost: affinityResult.incidentBoost,
+      matchedKeywords: affinityResult.matchedKeywords,
     };
   });
 
-  const ranked = scored
-    .filter(t => t.compositeScore >= MIN_ACCEPTABLE_SCORE)
-    .sort((a, b) => b.compositeScore - a.compositeScore);
+  const sorted = [...scored].sort((a, b) => b.compositeScore - a.compositeScore);
+
+  const ranked = sorted
+    .filter((topic) => topic.compositeScore >= MIN_ACCEPTABLE_SCORE)
+    .filter((topic) => topic.affinity >= MIN_AFFINITY_SCORE);
 
   if (ranked.length === 0) {
-    console.warn('[rank] no topics passed the quality threshold');
-  } else {
+    console.warn(
+      `[rank] no topics passed thresholds (score>=${MIN_ACCEPTABLE_SCORE.toFixed(2)}, affinity>=${MIN_AFFINITY_SCORE.toFixed(2)})`
+    );
+
+    const fallbackPreview = sorted
+      .filter((topic) => topic.compositeScore > 0)
+      .slice(0, 3)
+      .map((topic) => `${topic.signal.title.slice(0, 40)}… s=${topic.compositeScore.toFixed(3)} a=${topic.affinity.toFixed(3)}`)
+      .join(' | ');
+
+    if (fallbackPreview) {
+      console.warn(`[rank] top candidates below threshold: ${fallbackPreview}`);
+    }
+
+    return [];
+  }
+
+  for (const [index, topic] of ranked.slice(0, 3).entries()) {
     console.log(
-      `[rank] top pick: "${ranked[0].signal.title.slice(0, 60)}" ` +
-      `(score=${ranked[0].compositeScore.toFixed(3)}, source=${ranked[0].signal.source})`
+      `[rank]   #${index + 1} score=${topic.compositeScore.toFixed(3)} ` +
+      `aff=${topic.affinity.toFixed(3)} eng=${topic.engagement.toFixed(3)} ` +
+      `fresh=${topic.freshness.toFixed(3)} nov=${topic.novelty.toFixed(3)} ` +
+      `boost=${topic.incidentBoost.toFixed(3)} :: ${topic.signal.title.slice(0, 78)}`
     );
   }
 
-  return ranked;
+  const best = ranked[0];
+  console.log(
+    `[rank] top pick: "${best.signal.title.slice(0, 60)}" ` +
+    `(score=${best.compositeScore.toFixed(3)}, affinity=${best.affinity.toFixed(3)}, source=${best.signal.source})`
+  );
+
+  return ranked.map((topic) => ({
+    signal: topic.signal,
+    compositeScore: topic.compositeScore,
+    suggestedAngle: topic.suggestedAngle,
+    searchTerms: topic.searchTerms,
+  }));
 }

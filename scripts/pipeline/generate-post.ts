@@ -14,7 +14,19 @@ const MODELS_ENDPOINT =
   process.env.GITHUB_MODELS_ENDPOINT ??
   'https://models.inference.ai.azure.com/chat/completions';
 const DEFAULT_MODEL = process.env.GITHUB_MODELS_MODEL ?? 'gpt-4.1-mini';
-const MIN_BODY_WORDS = 420;
+
+function parseIntegerEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+const TARGET_MIN_WORDS = parseIntegerEnv('PIPELINE_POST_MIN_WORDS', 1600, 700, 5000);
+const RAW_TARGET_MAX_WORDS = parseIntegerEnv('PIPELINE_POST_MAX_WORDS', 2000, 900, 6500);
+const TARGET_MAX_WORDS = Math.max(TARGET_MIN_WORDS + 100, RAW_TARGET_MAX_WORDS);
+const MIN_BODY_WORDS = Math.max(700, TARGET_MIN_WORDS - 80);
 
 interface HNSearchHit {
   title?: string;
@@ -46,14 +58,15 @@ interface ModelOutput {
 
 const SYSTEM_PROMPT = `You are the writing assistant for Mahesh Kumar's technical blog.
 
-Write with a practical, honest tone.
+Write with an opinionated, practical, engineering-first tone.
 
 Voice rules:
 - Start with why this matters right now.
-- Keep sentences concise and concrete.
+- Keep sentences concrete and specific, but allow depth.
 - Include tradeoffs, not hype.
-- Add at least one short runnable code block.
-- Use inline markdown links for factual claims.
+- Add at least two code blocks (or one code block plus one architecture-style pseudocode block).
+- Use inline markdown links for factual claims and implementation references.
+- Prefer CSE/tech framing: systems behavior, constraints, failure modes, and production implications.
 
 Output requirements:
 - Return ONLY valid JSON.
@@ -75,14 +88,16 @@ Output requirements:
 }
 
 Body structure:
-1. Hook paragraph.
-2. Context section.
-3. Core technical explanation with code.
-4. Practical action section.
-5. Resources section that maps to frontmatter externalLinks.
+1. Why this trend matters now.
+2. Foundations and mental model.
+3. Deep technical walkthrough with at least two subsections and code.
+4. Practical implementation playbook.
+5. Tradeoffs, failure cases, and when not to use this approach.
+6. Resources section that maps to frontmatter externalLinks.
 
 Length requirement:
-- Body must be between 450 and 1100 words.
+- Body must be between ${TARGET_MIN_WORDS} and ${TARGET_MAX_WORDS} words.
+- Target rich long-form depth with chapter-like sectioning.
 `;
 
 function escapeYaml(value: string): string {
@@ -138,7 +153,7 @@ function normalizeExternalLinks(
     }
   }
 
-  return [...deduped.values()].slice(0, 6);
+  return [...deduped.values()].slice(0, 10);
 }
 
 function chooseCoverImageUrl(topic: RankedTopic, tags: string[]): string {
@@ -181,7 +196,7 @@ function chooseCoverImageUrl(topic: RankedTopic, tags: string[]): string {
 }
 
 async function searchHackerNews(query: string): Promise<PostExternalLink[]> {
-  const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=4`;
+  const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=6`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`HN search failed (${response.status})`);
@@ -198,7 +213,7 @@ async function searchHackerNews(query: string): Promise<PostExternalLink[]> {
 }
 
 async function searchWikipedia(query: string): Promise<PostExternalLink[]> {
-  const url = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(query)}&limit=4&namespace=0&format=json`;
+  const url = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(query)}&limit=6&namespace=0&format=json`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Wikipedia search failed (${response.status})`);
@@ -248,7 +263,7 @@ async function collectResearchLinks(topic: RankedTopic): Promise<PostExternalLin
     }
   }
 
-  return [...deduped.values()].slice(0, 8);
+  return [...deduped.values()].slice(0, 10);
 }
 
 function extractCompletionText(data: ChatCompletionResponse): string {
@@ -272,7 +287,11 @@ function extractCompletionText(data: ChatCompletionResponse): string {
   throw new Error('Model response had no text content');
 }
 
-async function callGitHubModel(system: string, user: string): Promise<string> {
+async function callGitHubModel(
+  system: string,
+  user: string,
+  options?: { temperature?: number; maxTokens?: number }
+): Promise<string> {
   const tokenCandidates = [
     process.env.GITHUB_MODELS_TOKEN?.trim(),
     process.env.GITHUB_TOKEN?.trim(),
@@ -288,6 +307,8 @@ async function callGitHubModel(system: string, user: string): Promise<string> {
 
   for (let i = 0; i < tokenCandidates.length; i++) {
     const token = tokenCandidates[i];
+    const temperature = options?.temperature ?? 0.45;
+    const maxTokens = options?.maxTokens ?? 5200;
     const response = await fetch(MODELS_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -297,8 +318,8 @@ async function callGitHubModel(system: string, user: string): Promise<string> {
       },
       body: JSON.stringify({
         model: DEFAULT_MODEL,
-        temperature: 0.45,
-        max_tokens: 3000,
+        temperature,
+        max_tokens: maxTokens,
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },
@@ -424,7 +445,7 @@ export async function generatePost(topic: RankedTopic): Promise<GeneratedPost> {
   const researchLinks = await collectResearchLinks(topic);
   const researchList = researchLinks.map((link) => `- ${link.label}: ${link.url}`).join('\n');
 
-  const userPrompt = `Write a post for this selected topic.
+  const userPrompt = `Write a long-form technical blog post for this selected topic.
 
 Topic title: ${topic.signal.title}
 Primary source: ${topic.signal.url}
@@ -439,22 +460,45 @@ ${researchList}
 
 Requirements:
 1. Use the sources above for facts.
-2. Include at least one code block.
-3. Keep it practical and concise.
-4. Body length must be 450-1100 words.
-5. Make frontmatter externalLinks an array of objects with label and url.
-6. Return ONLY JSON.`;
+2. Keep the topic strictly in CSE/tech context.
+3. Include at least two code or pseudocode blocks that are practical and coherent.
+4. Use chapter-like sections with meaningful headings and clear progression.
+5. Include tradeoffs, failure modes, and practical implementation advice.
+6. Body length must be ${TARGET_MIN_WORDS}-${TARGET_MAX_WORDS} words.
+7. Make frontmatter externalLinks an array of objects with label and url.
+8. Return ONLY JSON.`;
 
   console.log(`[generate] requesting model output for: "${topic.signal.title.slice(0, 70)}"`);
-  const prompts = [
-    userPrompt,
-    `${userPrompt}\n\nIMPORTANT: Your previous response was too short. Regenerate the full post with 500-900 words and richer technical depth while preserving valid JSON output.`,
+  const attempts = [
+    {
+      prompt: userPrompt,
+      temperature: 0.45,
+      maxTokens: 5200,
+    },
+    {
+      prompt:
+        `${userPrompt}\n\nIMPORTANT: Your previous response lacked long-form depth. ` +
+        `Regenerate with 6+ major sections, deeper technical walkthroughs, and keep length around ${TARGET_MIN_WORDS}-${TARGET_MAX_WORDS} words.`,
+      temperature: 0.55,
+      maxTokens: 5900,
+    },
+    {
+      prompt:
+        `${userPrompt}\n\nIMPORTANT: Regenerate as a comprehensive deep dive. ` +
+        `Include stronger practical details, architecture-level explanation, and keep body between ${TARGET_MIN_WORDS}-${TARGET_MAX_WORDS} words.`,
+      temperature: 0.62,
+      maxTokens: 6200,
+    },
   ];
 
   let parsed: ModelOutput | undefined;
   let selectedBody = '';
-  for (let attempt = 0; attempt < prompts.length; attempt++) {
-    const rawResponse = await callGitHubModel(SYSTEM_PROMPT, prompts[attempt]);
+  for (let attempt = 0; attempt < attempts.length; attempt++) {
+    const cfg = attempts[attempt];
+    const rawResponse = await callGitHubModel(SYSTEM_PROMPT, cfg.prompt, {
+      temperature: cfg.temperature,
+      maxTokens: cfg.maxTokens,
+    });
     const candidate = parseModelOutput(rawResponse);
 
     if (!candidate.body || typeof candidate.body !== 'string') {
@@ -464,19 +508,30 @@ Requirements:
     selectedBody = candidate.body.trim();
     parsed = candidate;
 
-    if (countWords(selectedBody) >= MIN_BODY_WORDS) {
+    const words = countWords(selectedBody);
+    const tooLong = words > TARGET_MAX_WORDS + 450;
+
+    if (words >= MIN_BODY_WORDS && !tooLong) {
       break;
     }
 
-    console.warn(`[generate] attempt ${attempt + 1} produced short body (${countWords(selectedBody)} words), retrying`);
+    const issue = words < MIN_BODY_WORDS
+      ? `short body (${words} words)`
+      : `overlong body (${words} words)`;
+    console.warn(`[generate] attempt ${attempt + 1} produced ${issue}, retrying`);
   }
 
   if (!parsed || !parsed.body || typeof parsed.body !== 'string') {
     throw new Error('Model output missing body');
   }
 
-  if (countWords(selectedBody) < MIN_BODY_WORDS) {
-    throw new Error(`Model output too short after retries: ${countWords(selectedBody)} words`);
+  const finalWordCount = countWords(selectedBody);
+  if (finalWordCount < MIN_BODY_WORDS) {
+    throw new Error(`Model output too short after retries: ${finalWordCount} words`);
+  }
+
+  if (finalWordCount > TARGET_MAX_WORDS + 450) {
+    throw new Error(`Model output too long after retries: ${finalWordCount} words`);
   }
 
   const frontmatter = normalizeOutput(topic, parsed, today, researchLinks);
